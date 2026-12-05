@@ -1,8 +1,8 @@
 # ---- Stage 1: static ffmpeg binaries ----
-FROM mwader/static-ffmpeg:9.0 AS ffmpeg
+FROM mwader/static-ffmpeg:9.1 AS ffmpeg
 
 # ---- Stage 1b: Deno — yt-dlp needs a JS runtime to solve YouTube challenges ----
-FROM denoland/deno:bin-2.9.7 AS deno
+FROM denoland/deno:bin-2.9.8 AS deno
 
 # ---- Stage 2: install Python deps ----
 FROM python:3.14-slim AS builder
