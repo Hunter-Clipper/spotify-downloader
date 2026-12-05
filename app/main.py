@@ -346,6 +346,19 @@ def _find_music_files(job_dir: Path, fmt: str, structured: bool) -> list[Path]:
     return sorted(files)
 
 
+TAIL_LINES = 60
+
+
+def _with_spotdl_detail(error: str, tail: list[str], limit: int = 600) -> str:
+    """Append the informative end of spotdl's output to an error, from the last traceback if present."""
+    start = max((i for i, line in enumerate(tail) if line.startswith("Traceback")), default=-1)
+    lines = tail[start:] if start >= 0 else tail[-5:]
+    detail = " | ".join(lines)
+    if not detail or detail in error:
+        return error
+    return f"{error} [spotdl output: {detail[-limit:]}]"
+
+
 async def _run_spotdl(
     urls: list[str],
     output_dir: Path,
@@ -415,6 +428,9 @@ async def _run_spotdl(
             last_line = decoded
             yield f"LOG:{decoded}"
     finally:
+        # The consumer stopped early (e.g. the SSE client left): don't leave spotdl running.
+        if process.returncode is None:
+            process.kill()
         await process.wait()
 
     if process.returncode != 0:
@@ -535,6 +551,7 @@ async def _execute_job(job: Job) -> AsyncIterator[str]:
     job.client_secret = ""
 
     job.status = "running"
+    tail: list[str] = []  # last spotdl output lines, kept so a failure can be diagnosed
     try:
         async for line in _run_spotdl(
             job.urls, job_dir, job.format, job.bitrate, job.structured, job.audio_provider, cid, csec
@@ -543,11 +560,15 @@ async def _execute_job(job: Job) -> AsyncIterator[str]:
                 job.total = int(line.removeprefix("TOTAL:"))
             elif line.startswith("TRACK_DONE:"):
                 job.completed += 1
+            elif line.startswith("LOG:"):
+                tail.append(line.removeprefix("LOG:"))
+                del tail[:-TAIL_LINES]
             yield line
 
         music_files = _find_music_files(job_dir, job.format, job.structured)
         if not music_files:
-            raise RuntimeError("No tracks were downloaded.")
+            found = sorted(p.name for p in job_dir.rglob("*") if p.is_file())[:10]
+            raise RuntimeError(f"No tracks were downloaded. Files in job dir: {found or 'none'}")
 
         job.zip_filename = _build_zip_filename(music_files, job.urls)
         _create_zip(music_files, job_dir, job_dir / "tracks.zip")
@@ -561,7 +582,11 @@ async def _execute_job(job: Job) -> AsyncIterator[str]:
         job.status = "done"
     except Exception as e:
         job.status = "failed"
-        job.error = str(e)
+        job.error = _with_spotdl_detail(str(e), tail)
+        logger.error(
+            "Job %s failed: %s\n--- last spotdl output ---\n%s",
+            job.job_id, e, "\n".join(tail) or "(no output)",
+        )
         raise
     finally:
         # e.g. the SSE client disconnected mid-download, closing this generator

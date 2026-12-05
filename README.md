@@ -389,6 +389,12 @@ request, passed to spotdl, and cleared from the job immediately afterwards.
 - **Docs (#28):** Collapsed the duplicated `v2.4.1` changelog entry.
 - **Docs (#29):** Added an MIT `LICENSE` file matching the existing SPDX headers.
 
+### v2.5.1
+
+- **Improvement:** Failed jobs keep spotdl's last 60 output lines. They are logged on failure, and the job error includes them (from the last traceback, if any) instead of only the final line.
+- **Improvement:** "No tracks were downloaded." now lists the files found in the job folder, which shows whether spotdl saved nothing or saved a file under another name or extension.
+- **Fix:** The spotdl process is killed if the client disconnects mid-download, instead of running on and holding a download slot.
+
 ### v2.4.2
 
 - **Fix (#21):** The `downloads` named volume is now chowned to `appuser` at container start. A pre-existing root-owned volume made the writability probe fail, so downloads silently fell back to `/tmp` and were lost on restart. `docker-compose.yml` also declared `ports` and `environment` twice, which stopped the file parsing at all.
