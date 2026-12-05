@@ -10,7 +10,7 @@
 
 [![Docker](https://img.shields.io/badge/Docker-Hub-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://hub.docker.com/r/pbdweller/spotify-downloader)
 [![Build & Push to Docker Hub](https://github.com/Hunter-Clipper/spotify-downloader/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Hunter-Clipper/spotify-downloader/actions/workflows/docker-publish.yml)
-[![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.15-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 
 <br>
@@ -393,6 +393,7 @@ request, passed to spotdl, and cleared from the job immediately afterwards.
 
 - **Improvement:** Upgraded spotdl 4.5.2 → 4.6.0, which requires FastAPI 0.162 or newer. FastAPI is now 0.165.2 (from 0.103.2) and anyio 4.16.0 (from 3.7.1). uvicorn stays at 0.23.2, the newest version spotdl allows.
 - **Improvement:** Upgraded yt-dlp 2026.8.19 → 2026.11.23, httpx 0.28.1 → 0.29.0, ffmpeg 9.0 → 9.1 and Deno 2.9.7 → 2.9.8. Dependabot no longer skips FastAPI bumps.
+- **Improvement:** Upgraded the base image to Python 3.15 (from 3.14). Verified with a real download through the built image.
 
 ### v2.5.2
 
@@ -490,7 +491,7 @@ request, passed to spotdl, and cleared from the job immediately afterwards.
 
 | Component | Technology |
 |-----------|-----------|
-| **Backend** | Python 3.14 + FastAPI |
+| **Backend** | Python 3.15 + FastAPI |
 | **Download Engine** | spotdl + yt-dlp + Deno + ffmpeg |
 | **Frontend** | Vanilla HTML/CSS/JS |
 | **Progress** | Server-Sent Events (SSE) |
