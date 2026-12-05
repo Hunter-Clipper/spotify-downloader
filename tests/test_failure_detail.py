@@ -47,3 +47,37 @@ async def test_no_tracks_error_lists_job_dir_files(monkeypatch):
     with pytest.raises(RuntimeError, match=r"Files in job dir: \['Song.m4a'\]"):
         async for _ in main._execute_job(job):
             pass
+
+
+@pytest.mark.asyncio
+async def test_expected_failure_logs_one_line_without_traceback(monkeypatch, caplog):
+    async def fake_spotdl(*_a, **_k):
+        yield "LOG:LookupError: No results found for song: X"
+        raise main.DownloadFailed("spotdl exited with an error: LookupError")
+
+    monkeypatch.setattr(main, "_run_spotdl", fake_spotdl)
+    job = make_job()
+    with caplog.at_level("DEBUG"):
+        with pytest.raises(main.DownloadFailed):
+            async for _ in main._execute_job(job):
+                pass
+    failed = [r for r in caplog.records if "failed" in r.getMessage()]
+    assert len(failed) == 1
+    assert failed[0].levelname == "WARNING" and failed[0].exc_info is None
+    assert "No results found" in failed[0].getMessage()
+
+
+@pytest.mark.asyncio
+async def test_unexpected_crash_keeps_its_traceback(monkeypatch, caplog):
+    async def fake_spotdl(*_a, **_k):
+        yield "LOG:started"
+        raise ZeroDivisionError("bug")
+
+    monkeypatch.setattr(main, "_run_spotdl", fake_spotdl)
+    job = make_job()
+    with caplog.at_level("DEBUG"):
+        with pytest.raises(ZeroDivisionError):
+            async for _ in main._execute_job(job):
+                pass
+    crashed = [r for r in caplog.records if "crashed" in r.getMessage()]
+    assert len(crashed) == 1 and crashed[0].exc_info is not None

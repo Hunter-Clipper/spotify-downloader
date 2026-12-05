@@ -389,6 +389,10 @@ request, passed to spotdl, and cleared from the job immediately afterwards.
 - **Docs (#28):** Collapsed the duplicated `v2.4.1` changelog entry.
 - **Docs (#29):** Added an MIT `LICENSE` file matching the existing SPDX headers.
 
+### v2.5.2
+
+- **Improvement:** Expected download failures (spotdl errors, a track not found on YouTube Music) are logged as one warning with spotdl's last output and no Python traceback. Unexpected crashes still log a full traceback, now with spotdl's output.
+
 ### v2.5.1
 
 - **Improvement:** Failed jobs keep spotdl's last 60 output lines. They are logged on failure, and the job error includes them (from the last traceback, if any) instead of only the final line.

@@ -349,6 +349,10 @@ def _find_music_files(job_dir: Path, fmt: str, structured: bool) -> list[Path]:
 TAIL_LINES = 60
 
 
+class DownloadFailed(RuntimeError):
+    """An expected download failure (spotdl error, track not found): logged in one line, no traceback."""
+
+
 def _with_spotdl_detail(error: str, tail: list[str], limit: int = 600) -> str:
     """Append the informative end of spotdl's output to an error, from the last traceback if present."""
     start = max((i for i, line in enumerate(tail) if line.startswith("Traceback")), default=-1)
@@ -437,12 +441,12 @@ async def _run_spotdl(
         error_msg = last_line or "spotdl exited with an error"
         # Handle KeyError: 'uri' from spotipyfree (Spotify API response format change)
         if "KeyError: 'uri'" in error_msg:
-            raise RuntimeError(
+            raise DownloadFailed(
                 "Spotify API response missing 'uri' field — spotdl could not resolve the track. "
                 "The Spotify API may have changed its response format. "
                 "Try using a different Spotify URL (e.g. spotify:track:...) or contact support."
             ) from None
-        raise RuntimeError(f"spotdl exited with an error: {error_msg}") from None
+        raise DownloadFailed(f"spotdl exited with an error: {error_msg}") from None
 
 
 def _build_zip_filename(music_files: list[Path], urls: list[str]) -> str:
@@ -568,7 +572,7 @@ async def _execute_job(job: Job) -> AsyncIterator[str]:
         music_files = _find_music_files(job_dir, job.format, job.structured)
         if not music_files:
             found = sorted(p.name for p in job_dir.rglob("*") if p.is_file())[:10]
-            raise RuntimeError(f"No tracks were downloaded. Files in job dir: {found or 'none'}")
+            raise DownloadFailed(f"No tracks were downloaded. Files in job dir: {found or 'none'}")
 
         job.zip_filename = _build_zip_filename(music_files, job.urls)
         _create_zip(music_files, job_dir, job_dir / "tracks.zip")
@@ -583,10 +587,12 @@ async def _execute_job(job: Job) -> AsyncIterator[str]:
     except Exception as e:
         job.status = "failed"
         job.error = _with_spotdl_detail(str(e), tail)
-        logger.error(
-            "Job %s failed: %s\n--- last spotdl output ---\n%s",
-            job.job_id, e, "\n".join(tail) or "(no output)",
-        )
+        output = "\n".join(tail) or "(no output)"
+        if isinstance(e, DownloadFailed):
+            # Expected (e.g. track not on YouTube Music): the message and spotdl's output, no traceback.
+            logger.warning("Job %s failed: %s\n--- last spotdl output ---\n%s", job.job_id, e, output)
+        else:
+            logger.exception("Job %s crashed: %s\n--- last spotdl output ---\n%s", job.job_id, e, output)
         raise
     finally:
         # e.g. the SSE client disconnected mid-download, closing this generator
@@ -738,10 +744,12 @@ async def _run_background_job(job: Job) -> None:
     try:
         async for line in _execute_job(job):
             _publish(job, line)
+    except DownloadFailed:
+        # Already logged by _execute_job; the terminal SSE frame comes from job.status/job.error.
+        pass
     except Exception:
-        # _execute_job records the failure on the job itself; the terminal SSE
-        # frame is derived from job.status/job.error by _terminal_event.
-        logger.exception(f"Job {job.job_id} failed")
+        # _execute_job logged the crash with spotdl's output; this adds nothing the job doesn't record.
+        logger.debug("Job %s ended with an unexpected error", job.job_id, exc_info=True)
     finally:
         _end_subscribers(job)
         await _release_slot()
